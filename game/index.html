@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雾岛求生 · Fog Island Survival</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #101a12;
+    overflow: hidden;
+    font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  #wrap {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  canvas {
+    width: min(100vw, 160vh);
+    height: min(100vh, 62.5vw);
+    image-rendering: auto;
+    background: #2c4a22;
+    cursor: crosshair;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
+  }
+  #errors, #selftest {
+    position: fixed; left: 8px; bottom: 8px;
+    color: #ffd75e; font-size: 11px; white-space: pre-wrap;
+    z-index: 10; pointer-events: none; max-width: 60vw;
+  }
+  #selftest { color: #7bc96f; bottom: 28px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+</div>
+<div id="selftest"></div>
+<div id="errors"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
