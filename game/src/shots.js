@@ -8,6 +8,15 @@ function placeNear(g, ref, dx, dy) {
 }
 
 // 在 (x,y) 附近找一块陆地（灯塔旁可能有湖，摆拍不能把人/建筑放进水里）
+function pickTreeNear(g, x, y) {
+  let best = g.world.trees[0], bd = Infinity;
+  for (const tr of g.world.trees) {
+    const d = (tr.x - x) * (tr.x - x) + (tr.y - y) * (tr.y - y);
+    if (d < bd) { bd = d; best = tr; }
+  }
+  return best;
+}
+
 function landNear(g, x, y) {
   for (let r = 0; r <= 480; r += 36) {
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
@@ -38,7 +47,8 @@ export function applyShot(g, name) {
   if (name === 'day') {
     g.day = 1;
     g.timeOfDay = 0.18; // 上午，阳光正好
-    const tree = pickTree(g, 10);
+    // 岛中央（1280,864）附近的树：玩家在不夹镜头的区域，砍树动作居中
+    const tree = pickTreeNear(g, CFG.WORLD_W / 2, CFG.WORLD_H * 0.45);
     tree.hp = 2;
     p.x = tree.x - 70; p.y = tree.y + 46;
     p.face = Math.atan2(tree.y - p.y, tree.x - p.x);
@@ -70,9 +80,9 @@ export function applyShot(g, name) {
     w.structures.push(fire);
     w.structures.push({ kind: 'wall', x: p.x - 190, y: p.y + 60, hp: 60, maxHp: 60 });
     w.structures.push({ kind: 'hut', x: p.x - 260, y: p.y - 140, hp: 120, maxHp: 120 });
-    // 三只雾狼在火光圈外徘徊
+    // 三只雾狼：拉到篝火光圈内（光圈半径 270），夜里看得清
     const spots = [
-      { dx: 300, dy: -120 }, { dx: -320, dy: 90 }, { dx: 300, dy: 180 },
+      { dx: 210, dy: -140 }, { dx: -220, dy: 110 }, { dx: 190, dy: 170 },
     ];
     spots.forEach((s, i) => {
       const wolf = createWolf(fire.x + s.dx, fire.y + s.dy, 1);
@@ -92,7 +102,7 @@ export function applyShot(g, name) {
     p.face = Math.atan2(tree.y - p.y, tree.x - p.x);
     p.tool = 'axe';
     p.hp = 91; p.hunger = 74; p.stamina = 95;
-    p.inv = { wood: 2, stone: 1, berry: 3, fish: 0, meat: 0, cookedFish: 1, cookedMeat: 0 };
+    p.inv = { wood: 8, stone: 5, berry: 3, fish: 1, meat: 0, cookedFish: 1, cookedMeat: 0 };
     w.structures.push({ kind: 'hut', x: p.x + 170, y: p.y - 60, hp: 90, maxHp: 120 });
     w.structures.push({ kind: 'wall', x: p.x + 120, y: p.y + 80, hp: 60, maxHp: 60 });
     w.structures.push({ kind: 'wall', x: p.x + 230, y: p.y + 40, hp: 60, maxHp: 60 });
@@ -106,14 +116,17 @@ export function applyShot(g, name) {
     g.selectedRecipe = { id: 'wall', name: '木墙', cost: { wood: 3 }, place: true, desc: '挡住雾狼和野猪' };
     g.mouseWorld = { x: p.x + 300, y: p.y + 120 };
     g.ghostOk = true;
-    g.toasts.push({ text: '木墙需要 3 木头', life: 3 });
+    g.toasts.push({ text: '木墙已就绪，点地面放置', life: 3 });
+    // 玩家带着生鱼站在点燃的篝火边，烤肉提示是真实状态
+    g.prompt = '按 E 在篝火上烤制食物';
   } else if (name === 'lighthouse') {
     g.day = 3;
     g.timeOfDay = 0.96; // 第三天黎明
     const L = w.lighthouse;
     L.lit = true;
     L.beamAngle = -0.7;
-    const pp = landNear(g, L.x + 40, L.y + 200);
+    // 玩家站在灯塔旁（离灯塔更近，黎明里主角和光束同框）
+    const pp = landNear(g, L.x + 40, L.y + 150);
     p.x = pp.x; p.y = pp.y;
     p.face = -Math.PI / 2;
     p.tool = 'spear';

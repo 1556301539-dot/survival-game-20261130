@@ -832,6 +832,19 @@ function buildSelftest() {
       g.phase = phaseAt(0.75);
       spawnWolf();
       const w = g.world.wolves[0];
+      // 狼若出生在篝火光圈内会本能退到光圈外，"靠近"断言要求它起步在光圈外：
+      // 出生点随机且玩家贴近世界边缘时会被夹到 228 左右，曾导致该断言 flaky。
+      // 把它挪到离玩家 420 的陆地上（方向尽量远离篝火），再记出发距离。
+      if (w && dist(w.x, w.y, p.x, p.y) < 400) {
+        const fire = g.world.structures.find((s) => s.kind === 'campfire');
+        const baseA = fire ? Math.atan2(p.y - fire.y, p.x - fire.x) : 0;
+        for (let k = 0; k < 8; k++) {
+          const a = baseA + (k * Math.PI) / 4;
+          const x = clamp(p.x + Math.cos(a) * 420, 120, CFG.WORLD_W - 120);
+          const y = clamp(p.y + Math.sin(a) * 420, 120, CFG.WORLD_H - 120);
+          if (!g.world.isWaterPx(x, y)) { w.x = x; w.y = y; break; }
+        }
+      }
       g._wolfSpawnDist = w ? dist(w.x, w.y, p.x, p.y) : 0;
       testCheck('night wolf spawn', g.world.wolves.length >= 1, `wolves=${g.world.wolves.length}`);
     } },

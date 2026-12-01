@@ -26,6 +26,19 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// 平滑草地噪声：4 格晶格双线性插值（smoothstep），颜色随位置缓变，
+// 相邻格子色差极小，地面不再出现棋盘格；纯坐标函数，确定性
+function groundNoise(tx, ty) {
+  const s = 4;
+  const gx = tx / s, gy = ty / s;
+  const x0 = Math.floor(gx), y0 = Math.floor(gy);
+  const fx = gx - x0, fy = gy - y0;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const h00 = hash2(x0, y0), h10 = hash2(x0 + 1, y0), h01 = hash2(x0, y0 + 1), h11 = hash2(x0 + 1, y0 + 1);
+  const a = h00 + (h10 - h00) * sx, b = h01 + (h11 - h01) * sx;
+  return a + (b - a) * sy;
+}
+
 export function drawWorld(ctx, g) {
   const world = g.world;
   const cam = g.cam;
@@ -34,19 +47,27 @@ export function drawWorld(ctx, g) {
   ctx.save();
   ctx.translate(-cam.x, -cam.y);
 
-  // ---- 地块 ----
+  // ---- 地块（平滑噪声草甸：草地/树林同色，树林由树木本身表现）----
   const x0 = Math.max(0, Math.floor(cam.x / TILE));
   const y0 = Math.max(0, Math.floor(cam.y / TILE));
   const x1 = Math.min(world.cols - 1, Math.ceil((cam.x + CFG.VIEW_W) / TILE));
   const y1 = Math.min(world.rows - 1, Math.ceil((cam.y + CFG.VIEW_H) / TILE));
+  const tileAt = (x, y) => (x < 0 || y < 0 || x >= world.cols || y >= world.rows) ? 'water' : world.tiles[y][x];
   for (let ty = y0; ty <= y1; ty++) {
     for (let tx = x0; tx <= x1; tx++) {
       const kind = world.tiles[ty][tx];
       const px = tx * TILE, py = ty * TILE;
       const h = hash2(tx, ty);
+      const v = groundNoise(tx, ty); // 0..1，平滑缓变
       if (kind === 'water') {
-        ctx.fillStyle = '#3a759f';
+        ctx.fillStyle = `rgb(${Math.round(58 + (v - 0.5) * 8)},${Math.round(117 + (v - 0.5) * 10)},${Math.round(159 + (v - 0.5) * 10)})`;
         ctx.fillRect(px, py, TILE, TILE);
+        // 岸边泡沫：与陆地相邻的边画浅色浪边，湖岸不再是直角矩形
+        ctx.fillStyle = 'rgba(235,245,250,0.32)';
+        if (tileAt(tx - 1, ty) !== 'water') ctx.fillRect(px, py, 7, TILE);
+        if (tileAt(tx + 1, ty) !== 'water') ctx.fillRect(px + TILE - 7, py, 7, TILE);
+        if (tileAt(tx, ty - 1) !== 'water') ctx.fillRect(px, py, TILE, 7);
+        if (tileAt(tx, ty + 1) !== 'water') ctx.fillRect(px, py + TILE - 7, TILE, 7);
         // 水面波光
         ctx.strokeStyle = 'rgba(255,255,255,0.13)';
         ctx.lineWidth = 2;
@@ -58,27 +79,24 @@ export function drawWorld(ctx, g) {
         ctx.lineTo(px + 54, py + 44 - wob);
         ctx.stroke();
       } else if (kind === 'sand') {
-        ctx.fillStyle = h > 0.5 ? '#d8c48c' : '#d5c188';
+        ctx.fillStyle = `rgb(${Math.round(216 + (v - 0.5) * 10)},${Math.round(196 + (v - 0.5) * 10)},140)`;
         ctx.fillRect(px, py, TILE, TILE);
         ctx.fillStyle = 'rgba(120,90,40,0.18)';
         ctx.fillRect(px + h * 40, py + (1 - h) * 30, 5, 5);
-      } else if (kind === 'forest') {
-        ctx.fillStyle = h > 0.5 ? '#668f4a' : '#628a46';
-        ctx.fillRect(px, py, TILE, TILE);
-        ctx.fillStyle = 'rgba(0,0,0,0.10)';
-        ctx.beginPath();
-        ctx.arc(px + 14 + h * 30, py + 16 + (1 - h) * 28, 7, 0, Math.PI * 2);
-        ctx.fill();
       } else {
-        // 大尺度缓变 + 小尺度微差，避免棋盘格
-        const big = hash2(Math.floor(tx / 3), Math.floor(ty / 3));
-        const base = 0.5 + (big - 0.5) * 0.16 + (h - 0.5) * 0.05;
-        const g0 = Math.round(150 + base * 22);
-        const r0 = Math.round(118 + base * 16);
-        ctx.fillStyle = `rgb(${r0},${g0},82)`;
+        // 草地与树林同一片缓变草甸，不再按格变色
+        ctx.fillStyle = `rgb(${Math.round(120 + (v - 0.5) * 10)},${Math.round(152 + (v - 0.5) * 14)},84)`;
         ctx.fillRect(px, py, TILE, TILE);
-        ctx.fillStyle = 'rgba(255,255,255,0.05)';
-        ctx.fillRect(px + h * 44, py + (1 - h) * 40, 8, 3);
+        if (kind === 'forest') {
+          // 林下暗点：只留细碎质感，不改变整格颜色
+          ctx.fillStyle = 'rgba(0,0,0,0.08)';
+          ctx.beginPath();
+          ctx.arc(px + 14 + h * 30, py + 16 + (1 - h) * 28, 7, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.05)';
+          ctx.fillRect(px + h * 44, py + (1 - h) * 40, 8, 3);
+        }
       }
     }
   }
@@ -259,17 +277,24 @@ function drawLighthouse(ctx, world, t) {
     const glow = 0.7 + Math.sin(t * 3) * 0.3;
     ctx.fillStyle = `rgba(255, 214, 90, ${glow})`;
     ctx.beginPath(); ctx.arc(L.x, L.y - 58, 9, 0, Math.PI * 2); ctx.fill();
-    // 旋转光束
+    // 旋转光束：加宽加亮，再叠一道亮芯，黎明里也看得清
     L.beamAngle += 0.012;
     ctx.save();
     ctx.translate(L.x, L.y - 58);
     ctx.rotate(L.beamAngle);
-    const grad = ctx.createLinearGradient(0, 0, 300, 0);
-    grad.addColorStop(0, 'rgba(255,220,110,0.30)');
+    const grad = ctx.createLinearGradient(0, 0, 320, 0);
+    grad.addColorStop(0, 'rgba(255,220,110,0.50)');
     grad.addColorStop(1, 'rgba(255,220,110,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(0, 0); ctx.lineTo(300, -26); ctx.lineTo(300, 26);
+    ctx.moveTo(0, 0); ctx.lineTo(320, -34); ctx.lineTo(320, 34);
+    ctx.closePath(); ctx.fill();
+    const core = ctx.createLinearGradient(0, 0, 320, 0);
+    core.addColorStop(0, 'rgba(255,240,180,0.55)');
+    core.addColorStop(1, 'rgba(255,240,180,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(320, -12); ctx.lineTo(320, 12);
     ctx.closePath(); ctx.fill();
     ctx.restore();
   } else {
@@ -377,9 +402,20 @@ function drawWolf(ctx, w, t, lightLevel) {
   // 吻部
   ctx.fillStyle = '#5f646e';
   ctx.beginPath(); ctx.ellipse(23, -2, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
-  // 发光眼睛（夜里更亮）
-  ctx.fillStyle = lightLevel < 0.5 ? '#ffd75e' : '#3a2c12';
-  ctx.beginPath(); ctx.arc(15, -6, 1.8, 0, Math.PI * 2); ctx.fill();
+  // 发光眼睛（夜里两只 + 光晕，雾狼在夜里一眼可辨）
+  if (lightLevel < 0.5) {
+    const glow = ctx.createRadialGradient(16, -6, 1, 16, -6, 13);
+    glow.addColorStop(0, 'rgba(255,215,94,0.55)');
+    glow.addColorStop(1, 'rgba(255,215,94,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(16, -6, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd75e';
+    ctx.beginPath(); ctx.arc(13, -7, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(19, -5, 2.6, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#3a2c12';
+    ctx.beginPath(); ctx.arc(15, -6, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
   // 腿
   ctx.strokeStyle = '#6a6f78';
   ctx.lineWidth = 3;
@@ -422,6 +458,12 @@ function drawBoar(ctx, b, t) {
 function drawPlayer(ctx, p, t) {
   ctx.save();
   ctx.translate(p.x, p.y);
+  // 玩家微光（截图里一眼找到主角）
+  const pg = ctx.createRadialGradient(0, -4, 4, 0, -4, 34);
+  pg.addColorStop(0, 'rgba(255,232,170,0.20)');
+  pg.addColorStop(1, 'rgba(255,232,170,0)');
+  ctx.fillStyle = pg;
+  ctx.beginPath(); ctx.arc(0, -4, 34, 0, Math.PI * 2); ctx.fill();
   // 影子
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.beginPath(); ctx.ellipse(0, 12, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
